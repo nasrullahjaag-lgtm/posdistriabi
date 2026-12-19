@@ -1,0 +1,86 @@
+# Distributor Milk Abiseka — starter project
+
+Aplikasi web responsif berbasis Next.js + Supabase PostgreSQL. Dirancang sebagai fondasi sistem distributor dengan database terpusat.
+
+## Yang sudah disiapkan
+- Login email/password melalui Supabase Auth.
+- Role: `admin`, `warehouse`, `sales`, `cashier`, `delivery`.
+- Dashboard ringkasan, data produk, data pelanggan.
+- Struktur database produk, harga, pelanggan, faktur, item faktur, mutasi stok, pembayaran, piutang (dari invoice belum lunas), dan pengiriman.
+- Fungsi database `create_invoice()` untuk membuat faktur dan mengurangi stok secara atomik.
+- Nomor faktur otomatis dengan format `INV-YYYYMMDD-0001`.
+- Row Level Security (RLS) dasar.
+- Skrip backup dan restore PostgreSQL.
+
+## Penting sebelum dipakai operasional
+Ini adalah starter project, bukan sistem produksi yang sudah selesai. Modul transaksi lengkap, penerimaan pembelian, retur, rekonsiliasi kas, pencatatan piutang/pembayaran, cetak invoice PDF, audit log, pengujian keamanan, dan alur approval masih perlu dibangun dan diuji. Jangan gunakan untuk pembukuan resmi sebelum uji penerimaan dan backup/restore berhasil.
+
+## 1. Siapkan database Supabase
+1. Buat project baru di Supabase.
+2. Buka SQL Editor, jalankan seluruh isi `supabase/schema.sql`.
+3. Di Authentication > Users, buat akun karyawan menggunakan email dan password masing-masing.
+4. Untuk setiap user, masukkan profil melalui SQL Editor, contoh:
+
+```sql
+insert into public.profiles (id, full_name, role)
+values ('UUID_USER_DARI_AUTH_USERS', 'Nama Admin', 'admin');
+```
+
+Role yang tersedia: `admin`, `warehouse`, `sales`, `cashier`, `delivery`.
+Buat setidaknya satu akun admin terlebih dahulu. Jangan membagikan akun admin ke seluruh karyawan.
+
+## 2. Jalankan lokal
+Persyaratan: Node.js 20 atau lebih baru.
+
+```bash
+npm install
+cp .env.example .env.local
+```
+
+Isi `.env.local` dengan Project URL dan anon/public key dari Supabase > Project Settings > API. Jangan pernah memasukkan `service_role` key ke browser atau ke file yang dibagikan.
+
+```bash
+npm run dev
+```
+
+Buka http://localhost:3000.
+
+## 3. Hosting sementara (Vercel)
+1. Unggah folder proyek ini ke repository GitHub pribadi.
+2. Buat project baru di Vercel dan impor repository tersebut.
+3. Tambahkan environment variables:
+   - `NEXT_PUBLIC_SUPABASE_URL`
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+4. Deploy. Vercel akan memberikan alamat sementara `*.vercel.app`.
+5. Pastikan URL domain sementara ditambahkan pada Supabase Authentication > URL Configuration > Redirect URLs.
+
+Jangan mengunggah `.env.local`, password, atau service-role key ke GitHub.
+
+## 4. Backup dan pindah hosting
+Database PostgreSQL berada di Supabase, terpisah dari hosting website. Jadi website dapat dipindahkan tanpa memindahkan data database, selama koneksi database tetap sama.
+
+Untuk backup portabel:
+1. Siapkan komputer/server dengan PostgreSQL client tools (`pg_dump`, `pg_restore`).
+2. Ambil connection string database dari Supabase (Database > Connect).
+3. Set environment variable `DATABASE_URL` secara aman.
+4. Jalankan `bash scripts/backup.sh`.
+5. Simpan file `.dump` dan `.sha256` di penyimpanan lain (misalnya komputer kantor dan cloud storage terpisah).
+6. Uji restore ke database PostgreSQL staging sebelum migrasi produksi.
+
+Contoh restore:
+```bash
+DATABASE_URL='postgresql://...' bash scripts/restore.sh backups/nama-file.dump
+```
+
+Jadwalkan backup harian menggunakan scheduler server/CI yang aman. Frekuensi backup bawaan penyedia dapat berbeda menurut paket; skrip ini memberi jalur ekspor mandiri yang dapat dipindahkan.
+
+## 5. Sebelum go-live
+- Uji role dan RLS dengan akun dari setiap bagian.
+- Uji invoice, diskon, stok kurang, pembayaran sebagian, pembatalan, dan pengiriman.
+- Tambahkan audit log dan prosedur koreksi stok.
+- Uji backup dan restore secara nyata.
+- Aktifkan MFA untuk admin dan gunakan password unik.
+- Tetapkan SOP kapan faktur dikonfirmasi dan kapan stok dianggap keluar.
+
+## Catatan rancangan stok
+Stok pada starter ini disimpan dalam satuan yang dipilih pada master produk. Jika satu SKU dijual dalam beberapa kemasan (misalnya karton, dus, botol) dengan konversi berbeda, tentukan satuan dasar dan faktor konversi per SKU sebelum migrasi data awal agar perhitungan stok konsisten.
